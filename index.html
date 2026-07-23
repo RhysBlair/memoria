@@ -284,6 +284,7 @@ const ITEMS = {
   meat_raw: { name:'생고기',   icon:'🥩', food:3, sickness:0.15 },
   meat_ckd: { name:'구운고기', icon:'🍖', food:6, sickness:0 },
   log:      { name:'통나무',   icon:'🪓' },
+  rope:     { name:'새끼줄',   icon:'🪢' },
   spear:    { name:'돌창',     icon:'🗡️' },
   axe:      { name:'돌도끼',   icon:'🪓' },
   torch:    { name:'횃불',     icon:'🔥' },
@@ -293,14 +294,24 @@ const FOOD_ORDER = ['berry','meat_raw','meat_ckd'];
 /* ══════════════════════════════════════════
    5.2 해금 테이블
    ══════════════════════════════════════════ */
+/* 힌트 어휘 — 부드러운 것=풀 · 곧은 것=나뭇가지 · 단단한 것=돌 · 엮은 것=새끼줄 · 살아있는 빛=횃불 */
 const RECIPES = [
-  { id:'hut',     in:['grass','grass','grass'], unlock:'building:hut',  name:'움막',   icon:'🛖', cat:'거주', hint:'무언가 부드러운 것' },
-  { id:'clothes', in:['grass','grass'],         unlock:'passive:cloth', name:'풀옷',   icon:'🧥', cat:'거주', hint:'무언가 부드러운 것' },
-  { id:'spear',   in:['branch','stone'],        unlock:'craft:spear',   name:'돌창',   icon:'🗡️', cat:'도구', hint:'단단한 것과 곧은 것' },
-  { id:'axe',     in:['branch','stone','stone'],unlock:'craft:axe',     name:'돌도끼', icon:'🪓', cat:'도구', hint:'단단한 것과 곧은 것' },
-  { id:'cooking', in:['torch','meat_raw'],      unlock:'building:fire', name:'굽기',   icon:'🔥', cat:'불',   hint:'살아있는 빛' },
+  { id:'rope',    in:['grass','grass'],          unlock:'craft:rope',    name:'새끼줄', icon:'🪢', cat:'도구', hint:'무언가 부드러운 것' },
+  { id:'hut',     in:['grass','branch'],         unlock:'building:hut',  name:'움막',   icon:'🛖', cat:'거주', hint:'부드러운 것과 곧은 것' },
+  { id:'clothes', in:['rope','branch'],          unlock:'passive:cloth', name:'풀옷',   icon:'🧥', cat:'거주', hint:'엮은 것과 곧은 것' },
+  { id:'spear',   in:['branch','stone'],         unlock:'craft:spear',   name:'돌창',   icon:'🗡️', cat:'도구', hint:'단단한 것과 곧은 것' },
+  { id:'axe',     in:['branch','stone','stone'], unlock:'craft:axe',     name:'돌도끼', icon:'🪓', cat:'도구', hint:'단단한 것과 곧은 것' },
+  { id:'cabin',   in:['rope','branch','stone'],  unlock:'building:cabin',name:'오두막', icon:'🏠', cat:'거주', hint:'엮은 것, 곧은 것, 그리고 단단한 것' },
+  { id:'cooking', in:['torch','meat_raw'],       unlock:'building:fire', name:'굽기',   icon:'🔥', cat:'불',   hint:'살아있는 빛' },
 ];
 const CATS = ['거주','도구','불'];
+
+/* 움막 터에 세울 수 있는 건물 */
+const BUILD = {
+  hut:   { name:'움막',   icon:'🛖', need:'building:hut',   cost:{grass:5},                  work:20, birth:60 },
+  cabin: { name:'오두막', icon:'🏠', need:'building:cabin', cost:{rope:2,branch:4,stone:2},  work:30, birth:32 },
+};
+const UPGRADE_WORK = 20;   // 움막 → 오두막 개축 작업량
 
 /* ══════════════════════════════════════════
    필드 오브젝트 정의 (world 1600 × 1000)
@@ -330,9 +341,9 @@ const OBJ_DEFS = [
   { id:'shop',   type:'shop', name:'작업터',  icon:'🛠️', x:1050,y:400, need:'craft:any' },
   { id:'fire',   type:'fire', name:'화톳불',  icon:'🔥', x:560, y:430, cap:2, need:'building:fire' },
 
-  { id:'spot1',  type:'spot', name:'움막 터', icon:'🛖', x:620, y:640, need:'building:hut' },
-  { id:'spot2',  type:'spot', name:'움막 터', icon:'🛖', x:990, y:650, need:'building:hut' },
-  { id:'spot3',  type:'spot', name:'움막 터', icon:'🛖', x:810, y:200, need:'building:hut' },
+  { id:'spot1',  type:'spot', name:'집 터', icon:'🛖', x:620, y:640, need:'build:any' },
+  { id:'spot2',  type:'spot', name:'집 터', icon:'🛖', x:990, y:650, need:'build:any' },
+  { id:'spot3',  type:'spot', name:'집 터', icon:'🛖', x:810, y:200, need:'build:any' },
 ];
 
 /* 밸런스 상수 */
@@ -342,10 +353,7 @@ const NIGHT_AT   = 58;     // 초
 const NIGHT_MULT = 0.6;    // 밤 산출 배율 (풀옷 해금 시 1.0)
 const AXE_MULT   = 2;      // 돌도끼 보유 시 나무 산출 배율
 const GROW_TIME  = DAY_LEN;// 아이 → 성인: 하루
-const BIRTH_TIME = 60;     // 움막 출생
 const SICK_TIME  = 60;     // 질병 회복
-const HUT_COST   = 5;      // 움막 건설 풀
-const HUT_WORK   = 20;     // 움막 건설 작업량(성인·초)
 const COOK_TIME  = 8;      // 생고기 1 → 구운고기 1
 const TORCH_LIFE = 60;     // 횃불 소멸
 const LGT_WAIT   = 45;     // 사냥 해금 후 첫 번개까지
@@ -353,6 +361,7 @@ const LGT_COOL   = 40;     // 굽기 해금 전까지 번개 재발생 주기
 const BURN_LIFE  = 45;     // 불타는 나무 지속
 
 const CRAFTS = [
+  { id:'rope',  out:'rope',  name:'새끼줄', cost:{grass:2},           need:'craft:rope'  },
   { id:'spear', out:'spear', name:'돌창',   cost:{branch:1, stone:1}, need:'craft:spear' },
   { id:'axe',   out:'axe',   name:'돌도끼', cost:{branch:1, stone:2}, need:'craft:axe'   },
 ];
@@ -385,7 +394,9 @@ function newUnit(age){
 function init(){
   for(const k in ITEMS) S.items[k]=0;
   for(const d of OBJ_DEFS){
-    S.objs[d.id] = Object.assign({}, d, { prog:0, built:false, building:false, work:0, childId:null, burning:false, burnT:0 });
+    S.objs[d.id] = Object.assign({}, d, { prog:0, built:false, building:false,
+                                          kind:null, work:0, workNeed:0,
+                                          childId:null, burning:false, burnT:0 });
   }
   for(let i=0;i<4;i++) newUnit('adult');
   newUnit('child');
@@ -411,9 +422,14 @@ function capOf(o){
 function allowsChild(o){ return o.type==='node' && !!o.child; }
 function visible(o){
   if(!o.need) return true;
-  if(o.need==='craft:any') return !!(S.unlocked['craft:spear'] || S.unlocked['craft:axe']);
+  if(o.need==='craft:any') return CRAFTS.some(c=>S.unlocked[c.need]);
+  if(o.need==='build:any') return Object.keys(BUILD).some(k=>S.unlocked[BUILD[k].need]);
   return !!S.unlocked[o.need];
 }
+function birthTime(o){ return BUILD[o.kind] ? BUILD[o.kind].birth : BUILD.hut.birth; }
+function canPay(cost){ return Object.keys(cost).every(k=>has(k,cost[k])); }
+function pay(cost){ for(const k in cost) S.items[k] -= cost[k]; }
+function costText(cost){ return Object.keys(cost).map(k=>itemLine(k,cost[k])).join(' + '); }
 function eff(o){
   let e = 0;
   for(const u of crew(o.id)) e += (u.age==='adult' ? 1 : 0.5);
@@ -499,9 +515,9 @@ function renderField(){
 
     let icon = o.icon, label = o.name;
     if(o.type==='spot'){
-      if(o.built){ icon='🛖'; label='움막'; }
-      else if(o.building){ icon='🏗️'; label='건설 중'; }
-      else { icon='⬚'; label='움막 터'; }
+      if(o.built){ icon=BUILD[o.kind].icon; label=BUILD[o.kind].name; }
+      else if(o.building){ icon='🏗️'; label=BUILD[o.kind].name+' 짓는 중'; }
+      else { icon='⬚'; label='집 터'; }
     }
     if(o.burning){ icon='🔥'; label='불타는 나무'; }
     e.classList.toggle('burning', !!o.burning);
@@ -525,10 +541,10 @@ function renderField(){
     // 진행 바 (건설 중인 움막)
     if(o.type==='spot' && o.building){
       bar.style.display='block';
-      bar.firstChild.style.width = Math.min(100, o.work/HUT_WORK*100)+'%';
+      bar.firstChild.style.width = Math.min(100, o.work/o.workNeed*100)+'%';
     } else if(o.type==='spot' && o.built){
       const kid = o.childId ? S.units.find(u=>u.id===o.childId) : null;
-      const v = kid ? kid.growth/GROW_TIME : o.prog/BIRTH_TIME;
+      const v = kid ? kid.growth/GROW_TIME : o.prog/birthTime(o);
       bar.style.display='block';
       bar.firstChild.style.width = Math.min(100, v*100)+'%';
       bar.firstChild.style.background = kid ? '#9fd0a0' : 'var(--gold)';
@@ -606,21 +622,21 @@ function tick(dt){
       } else o.prog = 0;
     }
 
-    // 움막 터 — 건설 / 출생
+    // 집 터 — 건설 / 출생
     if(o.type==='spot'){
       if(o.building){
         const e = eff(o);
         o.work += dt*e;
-        if(o.work >= HUT_WORK){
+        if(o.work >= o.workNeed){
           o.building=false; o.built=true; o.work=0; o.prog=0;
           for(const u of crew(id)) u.assigned=null;
-          toast('움막이 세워졌다');
+          toast(BUILD[o.kind].name+'이(가) 세워졌다');
         }
       } else if(o.built){
         const adults = crew(id).filter(u=>u.age==='adult').length;
         if(adults>=2 && !o.childId && foodTotal()>0){
           o.prog += dt;
-          if(o.prog >= BIRTH_TIME){
+          if(o.prog >= birthTime(o)){
             o.prog = 0;
             const c = newUnit('child');
             o.childId = c.id;
@@ -742,7 +758,8 @@ $('#shade').addEventListener('click', closeModal);
 function sigOf(){
   const o = O(S.modal); if(!o) return '';
   let s = S.modal+'|'+S.tab+'|'+crew(S.modal).map(u=>u.id+u.age).join(',')+'|'+idle().length+'|'+capOf(o);
-  s += '|'+o.built+o.building+o.childId;
+  s += '|'+o.built+o.building+o.childId+o.kind;
+  if(o.type==='spot') for(const k in ITEMS) s += S.items[k]+';';   // 건설 비용 충족 여부
   if(o.type==='ruin' || o.type==='shop'){
     for(const k in ITEMS) s += k+S.items[k]+';';
     s += S.slots.join(',')+Object.keys(S.learned).join(',');
@@ -761,10 +778,10 @@ function refreshModal(){
     let v = 0;
     if(o.type==='node' && o.iv) v = o.prog/o.iv;
     else if(o.type==='fire') v = o.prog/COOK_TIME;
-    else if(o.type==='spot' && o.building) v = o.work/HUT_WORK;
+    else if(o.type==='spot' && o.building) v = o.work/o.workNeed;
     else if(o.type==='spot' && o.built){
       const kid = o.childId ? S.units.find(u=>u.id===o.childId) : null;
-      v = kid ? kid.growth/GROW_TIME : o.prog/BIRTH_TIME;   // 출생 후엔 성장 진행도
+      v = kid ? kid.growth/GROW_TIME : o.prog/birthTime(o);  // 출생 후엔 성장 진행도
     }
     p.style.width = Math.max(0,Math.min(1,v))*100 + '%';
   }
@@ -842,28 +859,40 @@ function viewFire(o){
     '</div>';
 }
 
+function buildRow(kind, act){
+  const b = BUILD[kind], ok = canPay(b.cost);
+  return '<div class="craft">' +
+    '<div><div class="n">'+b.icon+' '+b.name+'</div>' +
+    '<div class="c">'+costText(b.cost)+' · 작업 '+(act==='upgrade'?UPGRADE_WORK:b.work)+
+      ' · 출생 '+b.birth+'초</div></div>' +
+    '<button class="primary" data-act="'+act+'" data-kind="'+kind+'" '+(ok?'':'disabled')+'>' +
+      (act==='upgrade'?'개축':'건설')+'</button></div>';
+}
+
 function viewSpot(o){
+  const adultsIdle = idle().filter(u=>u.age==='adult').length;
+
   if(!o.built && !o.building){
-    const ok = has('grass', HUT_COST);
-    return head('⬚ 움막 터') +
+    let rows = '';
+    for(const k in BUILD) if(S.unlocked[BUILD[k].need]) rows += buildRow(k, 'build');
+    return head('⬚ 집 터') +
       '<div class="mbody">' +
-        '<div class="stat">움막을 세우면 인구가 늘어난다.</div>' +
-        '<div class="stat">비용: '+itemLine('grass',HUT_COST)+' <span class="muted">(보유 '+S.items.grass+')</span></div>' +
-        '<div class="stat">건설 작업: 성인 '+HUT_WORK+'초</div>' +
-        '<div style="text-align:center;margin-top:14px">' +
-          '<button class="primary" data-act="build" '+(ok?'':'disabled')+'>건설 시작</button>' +
-        '</div>' +
+        '<div class="stat">집을 세우면 인구가 늘어난다. 성인 2명을 배치하면 아이가 태어난다.</div>' +
+        rows +
       '</div>';
   }
+
   if(o.building){
     const c = crew(o.id);
-    return head('🏗️ 건설 중') +
+    return head('🏗️ '+BUILD[o.kind].name+' 짓는 중') +
       '<div class="mbody">' +
-        '<div class="stat">성인을 배치해 움막을 세운다</div>' +
-        assignRow(o, c, 2, idle().filter(u=>u.age==='adult').length) +
+        '<div class="stat">성인을 배치해 '+BUILD[o.kind].name+'을(를) 세운다</div>' +
+        assignRow(o, c, 2, adultsIdle) +
         '<div class="pbar"><b data-prog></b></div>' +
       '</div>';
   }
+
+  const b = BUILD[o.kind];
   const c = crew(o.id);
   const adults = c.filter(u=>u.age==='adult').length;
   let st;
@@ -871,12 +900,21 @@ function viewSpot(o){
   else if(adults<2) st = '성인 2명을 배치하면 아이가 태어난다';
   else if(foodTotal()<=0) st = '식량이 없다 — 출생 중단';
   else st = '아이를 기다리고 있다';
-  return head('🛖 움막') +
+
+  let up = '';
+  if(o.kind==='hut' && S.unlocked[BUILD.cabin.need]){
+    up = '<div class="sep"></div>' +
+         '<div class="muted">넓히면 아이가 더 빨리 태어난다 ('+BUILD.hut.birth+'초 → '+BUILD.cabin.birth+'초)</div>' +
+         buildRow('cabin','upgrade');
+  }
+  return head(b.icon+' '+b.name) +
     '<div class="mbody">' +
       '<div class="stat">배치 '+c.length+' / 2 · 성인만 가능</div>' +
+      '<div class="stat">출생 주기 '+b.birth+'초</div>' +
       '<div class="stat">'+st+'</div>' +
-      assignRow(o, c, 2, idle().filter(u=>u.age==='adult').length) +
+      assignRow(o, c, 2, adultsIdle) +
       '<div class="pbar"><b data-prog></b></div>' +
+      up +
     '</div>';
 }
 
@@ -884,16 +922,15 @@ function viewShop(){
   let rows = '';
   for(const cr of CRAFTS){
     if(!S.unlocked[cr.need]) continue;
-    const cost = Object.keys(cr.cost).map(k=>itemLine(k,cr.cost[k])).join(' + ');
-    const ok = Object.keys(cr.cost).every(k=>has(k,cr.cost[k]));
+    const ok = canPay(cr.cost);
     rows += '<div class="craft">' +
       '<div><div class="n">'+ITEMS[cr.out].icon+' '+cr.name+' <span class="muted">보유 '+S.items[cr.out]+'</span></div>' +
-      '<div class="c">'+cost+'</div></div>' +
+      '<div class="c">'+costText(cr.cost)+'</div></div>' +
       '<button data-act="craft" data-id="'+cr.id+'" '+(ok?'':'disabled')+'>제작</button></div>';
   }
   return head('🛠️ 작업터') +
     '<div class="mbody">' +
-      '<div class="stat">도구가 있어야 사냥·벌목에 사람을 배치할 수 있다</div>' +
+      '<div class="stat">새끼줄은 봉헌과 건축에, 도구는 사냥·벌목 배치에 쓰인다</div>' +
       rows +
     '</div>';
 }
@@ -973,15 +1010,18 @@ $('#modal').addEventListener('click', ev => {
   if(a==='tab'){ S.tab = t.dataset.t; dirty(); return refreshModal(); }
   if(a==='plus'){ assign(o); return refreshModal(); }
   if(a==='minus'){ unassign(o); return refreshModal(); }
-  if(a==='build'){
-    if(!has('grass',HUT_COST)) return;
-    S.items.grass -= HUT_COST; o.building = true; o.work = 0;
+  if(a==='build' || a==='upgrade'){
+    const kind = t.dataset.kind, b = BUILD[kind];
+    if(!b || !S.unlocked[b.need] || !canPay(b.cost)) return;
+    pay(b.cost);
+    o.kind = kind; o.building = true; o.built = false; o.work = 0;
+    o.workNeed = (a==='upgrade') ? UPGRADE_WORK : b.work;
     dirty(); return refreshModal();
   }
   if(a==='craft'){
     const cr = CRAFTS.find(c=>c.id===t.dataset.id);
-    if(!cr || !Object.keys(cr.cost).every(k=>has(k,cr.cost[k]))) return;
-    for(const k in cr.cost) S.items[k] -= cr.cost[k];
+    if(!cr || !canPay(cr.cost)) return;
+    pay(cr.cost);
     addItem(cr.out,1);
     toast(cr.name+'을(를) 만들었다');
     dirty(); return refreshModal();
@@ -1064,11 +1104,13 @@ function applyUnlock(r){
   if(r.unlock==='craft:spear') S.lgt = { state:'wait', t:0, tree:null, first:false };
   dirty();
   const msg = {
-    'building:hut' :'움막 터가 열렸다',
-    'passive:cloth':'풀옷 — 밤에도 일할 수 있다',
-    'craft:spear'  :'작업터와 사냥터가 열렸다',
-    'craft:axe'    :'돌도끼 — 나무를 더 많이 벨 수 있다',
-    'building:fire':'화톳불이 세워졌다',
+    'craft:rope'    :'작업터에서 새끼줄을 꼴 수 있다',
+    'building:hut'  :'집 터가 열렸다',
+    'passive:cloth' :'풀옷 — 밤에도 일할 수 있다',
+    'craft:spear'   :'작업터와 사냥터가 열렸다',
+    'craft:axe'     :'돌도끼 — 나무를 더 많이 벨 수 있다',
+    'building:cabin':'오두막 — 아이가 더 빨리 태어난다',
+    'building:fire' :'화톳불이 세워졌다',
   }[r.unlock];
   if(msg) toast(msg);
 }
