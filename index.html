@@ -1,0 +1,1098 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>메모리아 (Memoria) — 프로토타입</title>
+<style>
+  :root{
+    --ink:#e8e2d4;
+    --dim:#a99f8c;
+    --panel:#1b1a17;
+    --panel2:#262420;
+    --line:#3d382f;
+    --gold:#d9b25f;
+    --warn:#c96a4a;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%;overflow:hidden;background:#0b0c0a;}
+  body{
+    font-family:"Malgun Gothic","Apple SD Gothic Neo",system-ui,sans-serif;
+    color:var(--ink);
+    user-select:none;
+    -webkit-tap-highlight-color:transparent;
+  }
+
+  /* ── 필드 ─────────────────────────────── */
+  #field{position:fixed;inset:0;overflow:hidden;
+    background:linear-gradient(160deg,#33402c 0%,#2b3527 45%,#242c20 100%);}
+  #world{
+    position:absolute;left:50%;top:50%;
+    width:1600px;height:1000px;
+    transform-origin:50% 50%;
+    background:
+      radial-gradient(circle at 50% 48%, rgba(190,170,110,.10), transparent 46%),
+      radial-gradient(circle at 18% 22%, rgba(90,120,70,.22), transparent 40%),
+      radial-gradient(circle at 82% 78%, rgba(90,120,70,.18), transparent 42%),
+      linear-gradient(160deg,#33402c 0%,#2b3527 45%,#242c20 100%);
+  }
+  #world::after{
+    content:'';position:absolute;inset:0;pointer-events:none;
+    background:
+      repeating-linear-gradient(38deg, rgba(255,255,255,.017) 0 2px, transparent 2px 9px),
+      repeating-linear-gradient(-42deg, rgba(0,0,0,.05) 0 2px, transparent 2px 11px);
+  }
+  #night{
+    position:fixed;inset:0;pointer-events:none;z-index:5;
+    background:radial-gradient(circle at 50% 50%, rgba(10,18,40,.25), rgba(6,10,26,.72));
+    opacity:0;transition:opacity 3s linear;
+  }
+  #night.on{opacity:1}
+  #vignette{position:fixed;inset:0;pointer-events:none;z-index:6;
+    box-shadow:inset 0 0 220px 60px rgba(0,0,0,.62);}
+
+  .obj{
+    position:absolute;transform:translate(-50%,-50%);
+    display:flex;flex-direction:column;align-items:center;gap:2px;
+    cursor:pointer;transition:filter .15s, transform .15s;
+    filter:drop-shadow(0 6px 8px rgba(0,0,0,.5));
+  }
+  .obj:hover{filter:drop-shadow(0 0 10px rgba(217,178,95,.8));}
+  .obj .icon{font-size:46px;line-height:1}
+  .obj .label{
+    font-size:12px;color:#efe8d8;background:rgba(12,12,10,.55);
+    padding:1px 7px;border-radius:9px;white-space:nowrap;letter-spacing:.02em;
+  }
+  .obj .dots{display:flex;gap:3px;height:9px;align-items:center}
+  .obj .dots i{width:7px;height:7px;border-radius:50%;background:var(--gold);display:block;
+    box-shadow:0 0 5px rgba(217,178,95,.8)}
+  .obj .dots i.child{width:5px;height:5px;background:#9fd0a0;box-shadow:0 0 5px rgba(159,208,160,.8)}
+  .obj.busy .label{color:var(--gold)}
+  .obj.locked{display:none}
+
+  /* 유적 */
+  #ruin .icon{font-size:104px}
+  #ruin::before{
+    content:'';position:absolute;left:50%;top:36px;width:230px;height:230px;
+    transform:translate(-50%,-50%);border-radius:50%;pointer-events:none;
+    background:radial-gradient(circle, rgba(180,205,255,.30), transparent 66%);
+    animation:pulse 3.6s ease-in-out infinite;
+  }
+  @keyframes pulse{0%,100%{opacity:.5;transform:translate(-50%,-50%) scale(1)}
+                   50%{opacity:1;transform:translate(-50%,-50%) scale(1.13)}}
+
+  /* 빈 건설 터 */
+  .obj.spot .icon{font-size:40px;opacity:.42}
+  .obj.spot .plot{
+    width:66px;height:52px;border:2px dashed rgba(232,226,212,.42);border-radius:8px;
+    display:flex;align-items:center;justify-content:center;font-size:26px;opacity:.7;
+  }
+  .obj .bar{width:64px;height:4px;background:rgba(0,0,0,.5);border-radius:3px;overflow:hidden}
+  .obj .bar > b{display:block;height:100%;background:var(--gold);width:0%}
+
+  .burning .icon{animation:burn .5s steps(2) infinite;}
+  @keyframes burn{0%{filter:hue-rotate(0) brightness(1.2)}100%{filter:hue-rotate(-18deg) brightness(1.6)}}
+
+  /* 유휴 유닛 */
+  #idlers{position:absolute;left:800px;top:660px;transform:translate(-50%,-50%);
+    display:flex;gap:6px;flex-wrap:wrap;width:250px;justify-content:center;pointer-events:none}
+  #idlers span{font-size:20px;filter:drop-shadow(0 3px 4px rgba(0,0,0,.6))}
+  #idlers span.sick{filter:grayscale(.7) drop-shadow(0 0 6px rgba(201,106,74,.9))}
+
+  /* ── 상단바 ───────────────────────────── */
+  #topbar{
+    position:fixed;left:0;right:0;top:0;z-index:20;height:46px;
+    display:flex;align-items:center;gap:14px;padding:0 14px;
+    background:linear-gradient(180deg,rgba(10,10,9,.86),rgba(10,10,9,.35));
+    font-size:14px;letter-spacing:.02em;
+  }
+  #topbar .sp{flex:1}
+  #topbar b{color:var(--gold);font-weight:600}
+  .chip{background:rgba(0,0,0,.4);border:1px solid var(--line);border-radius:14px;padding:3px 10px;font-size:13px}
+  .chip.hot{border-color:#a5522e;color:#ffbb84}
+  .chip.bad{border-color:#8b3f2c;color:#ff9d7a}
+  button{
+    font-family:inherit;color:var(--ink);background:var(--panel2);
+    border:1px solid var(--line);border-radius:8px;padding:5px 12px;
+    cursor:pointer;font-size:13px;transition:background .12s,border-color .12s;
+  }
+  button:hover:not(:disabled){background:#33302a;border-color:#5b5346}
+  button:disabled{opacity:.35;cursor:not-allowed}
+  button.primary{background:#4a3d20;border-color:#7a6431;color:#f6e6bf}
+  button.primary:hover:not(:disabled){background:#5b4a26}
+
+  /* ── 모달 ─────────────────────────────── */
+  #shade{position:fixed;inset:0;z-index:30;background:rgba(0,0,0,.45);display:none}
+  #shade.on{display:block}
+  #modal{
+    position:fixed;z-index:31;left:50%;top:50%;transform:translate(-50%,-50%);
+    min-width:300px;max-width:min(92vw,470px);max-height:82vh;overflow:auto;
+    background:var(--panel);border:1px solid var(--line);border-radius:14px;
+    box-shadow:0 24px 60px rgba(0,0,0,.7);display:none;
+  }
+  #modal.on{display:block;animation:pop .16s ease-out}
+  @keyframes pop{from{opacity:0;transform:translate(-50%,-48%) scale(.97)}}
+  #modal.shake{animation:shake .4s}
+  @keyframes shake{0%,100%{transform:translate(-50%,-50%)}
+    20%{transform:translate(calc(-50% - 8px),-50%)}60%{transform:translate(calc(-50% + 8px),-50%)}}
+  .mhead{display:flex;align-items:center;gap:8px;padding:12px 14px;border-bottom:1px solid var(--line)}
+  .mhead h2{font-size:16px;font-weight:600;letter-spacing:.03em}
+  .mhead .x{margin-left:auto;cursor:pointer;color:var(--dim);font-size:18px;line-height:1;padding:2px 6px}
+  .mbody{padding:14px}
+  .row{display:flex;align-items:center;gap:8px}
+  .muted{color:var(--dim);font-size:13px}
+  .stat{font-size:13px;color:var(--dim);margin:3px 0}
+  .assign{display:flex;align-items:center;gap:12px;justify-content:center;margin:14px 0 6px}
+  .assign .who{min-width:110px;text-align:center;font-size:22px;letter-spacing:2px;min-height:28px}
+  .pbar{height:6px;background:#111;border-radius:4px;overflow:hidden;margin-top:10px}
+  .pbar > b{display:block;height:100%;background:var(--gold);width:0%;transition:width .1s linear}
+
+  .tabs{display:flex;gap:6px;padding:10px 14px 0}
+  .tabs button{border-radius:8px 8px 0 0;border-bottom-color:transparent}
+  .tabs button.sel{background:#3a3223;border-color:#6d5c33;color:#f6e6bf}
+
+  .slots{display:flex;gap:10px;justify-content:center;margin:6px 0 14px}
+  .slot{
+    width:66px;height:66px;border:2px dashed var(--line);border-radius:10px;
+    display:flex;align-items:center;justify-content:center;font-size:30px;cursor:pointer;
+    background:#151412;
+  }
+  .slot.full{border-style:solid;border-color:var(--gold);background:#221e15}
+  .inv{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 0}
+  .inv .it{
+    border:1px solid var(--line);border-radius:9px;padding:4px 9px;font-size:14px;cursor:pointer;background:#181713;
+  }
+  .inv .it:hover{border-color:var(--gold)}
+  .inv .it.dis{opacity:.3;cursor:not-allowed}
+  .hint{
+    margin:16px 0 6px;text-align:center;font-size:14px;color:#cbbf9c;font-style:italic;letter-spacing:.05em
+  }
+  .sep{height:1px;background:var(--line);margin:14px 0}
+  .cat{margin:12px 0 4px;font-size:13px;color:var(--gold);letter-spacing:.06em}
+  .entry{display:flex;gap:8px;font-size:13px;padding:3px 0;color:#ddd6c5}
+  .entry .f{margin-left:auto;color:var(--dim);font-size:12px}
+  .entry.lock{color:#6e675a}
+  .craft{display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid #221f1a}
+  .craft:last-child{border-bottom:0}
+  .craft .n{font-size:14px}
+  .craft .c{font-size:12px;color:var(--dim)}
+  .craft button{margin-left:auto}
+
+  /* ── 해금 연출 ─────────────────────────── */
+  #cere{position:fixed;inset:0;z-index:60;display:none;pointer-events:none}
+  #cere.on{display:block;pointer-events:all}
+  #cere .dark{position:absolute;inset:0;background:#000;opacity:0;transition:opacity .3s linear}
+  #cere .ink{
+    position:absolute;left:50%;top:50%;width:200px;height:200px;margin:-100px 0 0 -100px;
+    border-radius:50%;opacity:0;
+    background:radial-gradient(circle, rgba(255,246,214,.95) 0%, rgba(224,196,120,.55) 40%, rgba(140,170,255,0) 72%);
+    transform:scale(.05);
+  }
+  #cere.p2 .dark{opacity:.88}
+  #cere.p2 .ink{animation:ink .8s cubic-bezier(.2,.7,.3,1) forwards}
+  @keyframes ink{0%{opacity:0;transform:scale(.05)}25%{opacity:1}
+                 100%{opacity:.42;transform:scale(9)}}
+  #cere .reveal{
+    position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);
+    text-align:center;opacity:0;transition:opacity .6s ease-out;
+  }
+  #cere.p3 .reveal{opacity:1}
+  #cere .reveal .ic{font-size:82px;filter:drop-shadow(0 0 26px rgba(255,235,180,.9))}
+  #cere .reveal .nm{margin-top:14px;font-size:26px;letter-spacing:.42em;color:#fff6de;
+    text-shadow:0 0 22px rgba(255,225,160,.85)}
+  #cere .reveal .sub{margin-top:8px;font-size:12px;letter-spacing:.3em;color:#c7b98f}
+
+  #smoke{position:fixed;left:50%;top:50%;z-index:33;transform:translate(-50%,-50%);
+    font-size:64px;opacity:0;pointer-events:none}
+  #smoke.go{animation:smoke 1.4s ease-out}
+  @keyframes smoke{
+    0%{opacity:0;transform:translate(-50%,-40%) scale(.5)}
+    25%{opacity:.9}
+    100%{opacity:0;transform:translate(-50%,-140%) scale(1.9)}}
+
+  #flash{position:fixed;inset:0;z-index:55;background:#fff;opacity:0;pointer-events:none}
+  #flash.go{animation:flash .8s ease-out}
+  @keyframes flash{0%{opacity:0}6%{opacity:.92}14%{opacity:.1}22%{opacity:.7}100%{opacity:0}}
+
+  #toasts{position:fixed;left:50%;bottom:26px;transform:translateX(-50%);z-index:40;
+    display:flex;flex-direction:column;gap:6px;align-items:center;pointer-events:none}
+  #toasts div{
+    background:rgba(12,12,10,.82);border:1px solid var(--line);border-radius:16px;
+    padding:6px 16px;font-size:13px;animation:tin .25s ease-out;
+  }
+  #toasts div.fade{opacity:0;transition:opacity .6s}
+  @keyframes tin{from{opacity:0;transform:translateY(8px)}}
+
+  #paused{
+    position:fixed;inset:0;z-index:25;display:none;align-items:center;justify-content:center;
+    background:rgba(0,0,0,.35);font-size:34px;letter-spacing:.5em;color:#ffffff9c;pointer-events:none
+  }
+  #paused.on{display:flex}
+  #help{position:fixed;right:12px;bottom:12px;z-index:20;font-size:11px;color:#7d7768}
+</style>
+</head>
+<body>
+
+<div id="field">
+  <div id="world">
+    <div id="idlers"></div>
+  </div>
+</div>
+<div id="night"></div>
+<div id="vignette"></div>
+
+<div id="topbar">
+  <button id="btnPause">⏸ 일시정지</button>
+  <span><b id="tDay">1일차</b> · <span id="tPhase">낮</span></span>
+  <span class="chip">인구 <b id="tPop">5</b> · 식량 <b id="tFood">0</b></span>
+  <span class="chip">유휴 <b id="tIdle">5</b></span>
+  <span class="chip bad" id="tSick" style="display:none">🤒 <b>0</b></span>
+  <span class="chip hot" id="tTorch" style="display:none">🔥 횃불 <b>0</b>초</span>
+  <span class="sp"></span>
+  <span class="muted">유적을 클릭해 봉헌하라</span>
+</div>
+
+<div id="paused">일시정지</div>
+<div id="shade"></div>
+<div id="modal"></div>
+
+<div id="cere">
+  <div class="dark"></div>
+  <div class="ink"></div>
+  <div class="reveal">
+    <div class="ic"></div>
+    <div class="nm"></div>
+    <div class="sub">지식이 열렸다</div>
+  </div>
+</div>
+<div id="smoke">💨</div>
+<div id="flash"></div>
+<div id="toasts"></div>
+<div id="help">스페이스바 · 일시정지</div>
+
+<script>
+"use strict";
+
+/* ══════════════════════════════════════════
+   5.1 아이템
+   ══════════════════════════════════════════ */
+const ITEMS = {
+  grass:    { name:'풀',       icon:'🌿' },
+  branch:   { name:'나뭇가지', icon:'🪵' },
+  stone:    { name:'돌',       icon:'🪨' },
+  berry:    { name:'열매',     icon:'🫐', food:1 },
+  meat_raw: { name:'생고기',   icon:'🥩', food:3, sickness:0.15 },
+  meat_ckd: { name:'구운고기', icon:'🍖', food:6, sickness:0 },
+  log:      { name:'통나무',   icon:'🪓' },
+  spear:    { name:'돌창',     icon:'🗡️' },
+  axe:      { name:'돌도끼',   icon:'🪓' },
+  torch:    { name:'횃불',     icon:'🔥' },
+};
+const FOOD_ORDER = ['berry','meat_raw','meat_ckd'];
+
+/* ══════════════════════════════════════════
+   5.2 해금 테이블
+   ══════════════════════════════════════════ */
+const RECIPES = [
+  { id:'hut',     in:['grass','grass','grass'], unlock:'building:hut',  name:'움막',   icon:'🛖', cat:'거주', hint:'무언가 부드러운 것' },
+  { id:'clothes', in:['grass','grass'],         unlock:'passive:cloth', name:'풀옷',   icon:'🧥', cat:'거주', hint:'무언가 부드러운 것' },
+  { id:'spear',   in:['branch','stone'],        unlock:'craft:spear',   name:'돌창',   icon:'🗡️', cat:'도구', hint:'단단한 것과 곧은 것' },
+  { id:'axe',     in:['branch','stone','stone'],unlock:'craft:axe',     name:'돌도끼', icon:'🪓', cat:'도구', hint:'단단한 것과 곧은 것' },
+  { id:'cooking', in:['torch','meat_raw'],      unlock:'building:fire', name:'굽기',   icon:'🔥', cat:'불',   hint:'살아있는 빛' },
+];
+const CATS = ['거주','도구','불'];
+
+/* ══════════════════════════════════════════
+   필드 오브젝트 정의 (world 1600 × 1000)
+   ══════════════════════════════════════════ */
+const OBJ_DEFS = [
+  { id:'ruin',   type:'ruin', name:'유적', icon:'🗿', x:800, y:500 },
+
+  { id:'grass1', type:'node', name:'풀밭', icon:'🌿', x:430, y:300, out:'grass', amt:2, iv:10, cap:3, child:true },
+  { id:'grass2', type:'node', name:'풀밭', icon:'🌿', x:1180,y:730, out:'grass', amt:2, iv:10, cap:3, child:true },
+  { id:'grass3', type:'node', name:'풀밭', icon:'🌿', x:640, y:820, out:'grass', amt:2, iv:10, cap:2, child:true },
+
+  { id:'berry1', type:'node', name:'열매나무', icon:'🫐', x:1170,y:270, out:'berry', amt:2, iv:9, cap:2, child:true },
+  { id:'berry2', type:'node', name:'열매나무', icon:'🫐', x:300, y:660, out:'berry', amt:2, iv:9, cap:2, child:true },
+
+  { id:'tree1',  type:'node', name:'나무', icon:'🌳', x:560, y:180, out:'branch', amt:1, iv:8,  cap:2, child:true, tree:true, wood:true },
+  { id:'tree2',  type:'node', name:'나무', icon:'🌳', x:1290,y:490, out:'branch', amt:1, iv:8,  cap:2, child:true, tree:true, wood:true },
+  { id:'tree3',  type:'node', name:'나무', icon:'🌳', x:950, y:850, out:'branch', amt:1, iv:8,  cap:2, child:true, tree:true, wood:true },
+
+  { id:'rock1',  type:'node', name:'돌무더기', icon:'🪨', x:1340,y:180, out:'stone', amt:1, iv:10, cap:2 },
+  { id:'rock2',  type:'node', name:'돌무더기', icon:'🪨', x:210, y:430, out:'stone', amt:1, iv:10, cap:2 },
+
+  { id:'hunt',   type:'node', name:'사냥터', icon:'🦌', x:1400,y:790, out:'meat_raw', amt:1, iv:16, cap:3,
+                 tool:'spear', need:'craft:spear' },
+  { id:'forest', type:'node', name:'큰 나무', icon:'🌲', x:180, y:170, out:'branch', amt:4, iv:12, cap:2,
+                 tool:'axe',   need:'craft:axe', wood:true },
+
+  { id:'shop',   type:'shop', name:'작업터',  icon:'🛠️', x:1050,y:400, need:'craft:any' },
+  { id:'fire',   type:'fire', name:'화톳불',  icon:'🔥', x:560, y:430, cap:2, need:'building:fire' },
+
+  { id:'spot1',  type:'spot', name:'움막 터', icon:'🛖', x:620, y:640, need:'building:hut' },
+  { id:'spot2',  type:'spot', name:'움막 터', icon:'🛖', x:990, y:650, need:'building:hut' },
+  { id:'spot3',  type:'spot', name:'움막 터', icon:'🛖', x:810, y:200, need:'building:hut' },
+];
+
+/* 밸런스 상수 */
+const TICK       = 100;    // ms
+const DAY_LEN    = 90;     // 초
+const NIGHT_AT   = 58;     // 초
+const NIGHT_MULT = 0.6;    // 밤 산출 배율 (풀옷 해금 시 1.0)
+const AXE_MULT   = 2;      // 돌도끼 보유 시 나무 산출 배율
+const GROW_TIME  = DAY_LEN;// 아이 → 성인: 하루
+const BIRTH_TIME = 60;     // 움막 출생
+const SICK_TIME  = 60;     // 질병 회복
+const HUT_COST   = 5;      // 움막 건설 풀
+const HUT_WORK   = 20;     // 움막 건설 작업량(성인·초)
+const COOK_TIME  = 8;      // 생고기 1 → 구운고기 1
+const TORCH_LIFE = 60;     // 횃불 소멸
+const LGT_WAIT   = 45;     // 사냥 해금 후 첫 번개까지
+const LGT_COOL   = 40;     // 굽기 해금 전까지 번개 재발생 주기
+const BURN_LIFE  = 45;     // 불타는 나무 지속
+
+const CRAFTS = [
+  { id:'spear', out:'spear', name:'돌창',   cost:{branch:1, stone:1}, need:'craft:spear' },
+  { id:'axe',   out:'axe',   name:'돌도끼', cost:{branch:1, stone:2}, need:'craft:axe'   },
+];
+
+const NAMES = ['라온','두리','서리','하늘','바람','노을','솔','여울','아라','도담','미르','바다','새벽','들','가람','한별'];
+
+/* ══════════════════════════════════════════
+   상태
+   ══════════════════════════════════════════ */
+const S = {
+  paused:false, blocked:false,
+  day:1, dayT:0,
+  items:{}, units:[], objs:{},
+  unlocked:{}, learned:{},
+  cloth:false,
+  slots:[null,null,null],
+  modal:null, tab:'offer', modalSig:'',
+  lgt:{ state:'wait', t:0, tree:null, first:false },
+  torchT:0,
+  nameI:0, unitI:0,
+};
+
+function newUnit(age){
+  const u = { id:'u'+(++S.unitI), name:NAMES[S.nameI++ % NAMES.length], age:age,
+              growth:0, assigned:null, sick:false, sickT:0 };
+  S.units.push(u);
+  return u;
+}
+
+function init(){
+  for(const k in ITEMS) S.items[k]=0;
+  for(const d of OBJ_DEFS){
+    S.objs[d.id] = Object.assign({}, d, { prog:0, built:false, building:false, work:0, childId:null, burning:false, burnT:0 });
+  }
+  for(let i=0;i<4;i++) newUnit('adult');
+  newUnit('child');
+  buildField();
+}
+
+/* ══════════════════════════════════════════
+   헬퍼
+   ══════════════════════════════════════════ */
+const $  = s => document.querySelector(s);
+const O  = id => S.objs[id];
+const isNight = () => S.dayT >= NIGHT_AT;
+const crew   = id => S.units.filter(u => u.assigned===id);
+const idle   = () => S.units.filter(u => !u.assigned && !u.sick);
+const foodTotal = () => FOOD_ORDER.reduce((n,k)=> n + S.items[k]*ITEMS[k].food, 0);
+
+function capOf(o){
+  if(o.type==='spot') return 2;
+  if(o.type==='fire') return o.cap;
+  if(o.tool) return Math.min(o.cap, S.items[o.tool]||0);
+  return o.cap;
+}
+function allowsChild(o){ return o.type==='node' && !!o.child; }
+function visible(o){
+  if(!o.need) return true;
+  if(o.need==='craft:any') return !!(S.unlocked['craft:spear'] || S.unlocked['craft:axe']);
+  return !!S.unlocked[o.need];
+}
+function eff(o){
+  let e = 0;
+  for(const u of crew(o.id)) e += (u.age==='adult' ? 1 : 0.5);
+  return e;
+}
+function speedMult(){ return (isNight() && !S.cloth) ? NIGHT_MULT : 1; }
+function hasAxe(){ return (S.items.axe||0) > 0; }
+// 나무는 돌도끼를 가지고 있으면 더 많이 얻는다
+function nodeMult(o){ return speedMult() * (o.wood && hasAxe() ? AXE_MULT : 1); }
+
+function assign(o){
+  if(crew(o.id).length >= capOf(o)) return;
+  const pool = idle().filter(u => o.type==='node' ? (u.age==='adult' || allowsChild(o)) : u.age==='adult');
+  if(!pool.length) return;
+  // 채집처에는 아이를 먼저 보낸다 — 성인은 사냥·벌목·건축에 남겨둔다
+  const first = allowsChild(o) ? 'child' : 'adult';
+  pool.sort((a,b)=> (a.age===first?0:1) - (b.age===first?0:1));
+  pool[0].assigned = o.id;
+  dirty();
+}
+function unassign(o){
+  const c = crew(o.id);
+  if(!c.length) return;
+  c[c.length-1].assigned = null;
+  dirty();
+}
+function addItem(k,n){ S.items[k] = (S.items[k]||0) + n; if(k==='torch' && n>0) S.torchT = TORCH_LIFE; }
+function has(k,n){ return (S.items[k]||0) >= n; }
+
+let toastT = 0;
+function toast(msg){
+  const box = $('#toasts');
+  const d = document.createElement('div');
+  d.textContent = msg;
+  box.appendChild(d);
+  while(box.children.length>3) box.removeChild(box.firstChild);
+  setTimeout(()=>{ d.classList.add('fade'); setTimeout(()=>d.remove(),600); }, 2600);
+}
+
+/* ══════════════════════════════════════════
+   필드 렌더
+   ══════════════════════════════════════════ */
+const els = {};
+function buildField(){
+  const w = $('#world');
+  for(const id in S.objs){
+    const o = S.objs[id];
+    const e = document.createElement('div');
+    e.className = 'obj' + (o.type==='ruin' ? '' : '');
+    e.id = o.type==='ruin' ? 'ruin' : '';
+    e.dataset.id = id;
+    e.style.left = o.x+'px'; e.style.top = o.y+'px';
+    e.innerHTML =
+      '<div class="icon"></div>' +
+      '<div class="label"></div>' +
+      '<div class="dots"></div>' +
+      '<div class="bar" style="display:none"><b></b></div>';
+    w.appendChild(e);
+    els[id] = e;
+  }
+  w.addEventListener('click', ev => {
+    if(S.blocked) return;
+    const t = ev.target.closest('.obj');
+    if(!t) return;
+    onObjClick(t.dataset.id);
+  });
+}
+
+function fitWorld(){
+  const vw = window.innerWidth, vh = window.innerHeight;
+  const cover = Math.max(vw/1600, vh/1000);        // 필드가 화면을 가득 채운다
+  const safe  = Math.min(vw/1520, vh/900);         // 단, 오브젝트가 잘리지 않도록 제한
+  $('#world').style.transform = 'translate(-50%,-50%) scale('+Math.min(cover,safe)+')';
+}
+window.addEventListener('resize', fitWorld);
+
+function renderField(){
+  for(const id in S.objs){
+    const o = S.objs[id], e = els[id];
+    const show = visible(o);
+    e.style.display = show ? 'flex' : 'none';
+    if(!show) continue;
+
+    let icon = o.icon, label = o.name;
+    if(o.type==='spot'){
+      if(o.built){ icon='🛖'; label='움막'; }
+      else if(o.building){ icon='🏗️'; label='건설 중'; }
+      else { icon='⬚'; label='움막 터'; }
+    }
+    if(o.burning){ icon='🔥'; label='불타는 나무'; }
+    e.classList.toggle('burning', !!o.burning);
+
+    const ic = e.children[0], lb = e.children[1], dt = e.children[2], bar = e.children[3];
+    if(ic.textContent!==icon) ic.textContent = icon;
+
+    const c = crew(id);
+    let sub = '';
+    if(o.type==='node' || o.type==='fire' || (o.type==='spot' && (o.building||o.built))) {
+      sub = ' ' + c.length + '/' + capOf(o);
+    }
+    const full = label + (o.type==='ruin' ? '' : sub);
+    if(lb.textContent!==full) lb.textContent = full;
+    e.classList.toggle('busy', c.length>0);
+
+    let dh = '';
+    for(const u of c) dh += '<i class="'+(u.age==='child'?'child':'')+'"></i>';
+    if(dt.innerHTML!==dh) dt.innerHTML = dh;
+
+    // 진행 바 (건설 중인 움막)
+    if(o.type==='spot' && o.building){
+      bar.style.display='block';
+      bar.firstChild.style.width = Math.min(100, o.work/HUT_WORK*100)+'%';
+    } else if(o.type==='spot' && o.built){
+      const kid = o.childId ? S.units.find(u=>u.id===o.childId) : null;
+      const v = kid ? kid.growth/GROW_TIME : o.prog/BIRTH_TIME;
+      bar.style.display='block';
+      bar.firstChild.style.width = Math.min(100, v*100)+'%';
+      bar.firstChild.style.background = kid ? '#9fd0a0' : 'var(--gold)';
+    } else bar.style.display='none';
+  }
+
+  // 유휴 유닛
+  const box = $('#idlers');
+  let h = '';
+  for(const u of S.units){
+    if(u.assigned && !u.sick) continue;
+    const cls = u.sick ? 'sick' : '';
+    h += '<span class="'+cls+'" title="'+u.name+'">'+(u.sick ? '🤒' : (u.age==='adult'?'🧍':'🧒'))+'</span>';
+  }
+  if(box.innerHTML!==h) box.innerHTML = h;
+}
+
+function renderTop(){
+  $('#tDay').textContent   = S.day + '일차';
+  $('#tPhase').textContent = isNight() ? '밤' : '낮';
+  $('#tPop').textContent   = S.units.length;
+  $('#tFood').textContent  = foodTotal();
+  $('#tIdle').textContent  = idle().length;
+  const sk = S.units.filter(u=>u.sick).length;
+  $('#tSick').style.display = sk ? 'inline-block' : 'none';
+  if(sk) $('#tSick').querySelector('b').textContent = sk;
+  const tt = $('#tTorch');
+  if(S.items.torch>0){ tt.style.display='inline-block'; tt.querySelector('b').textContent = Math.ceil(S.torchT); }
+  else tt.style.display='none';
+  $('#night').classList.toggle('on', isNight());
+}
+
+/* ══════════════════════════════════════════
+   게임 루프
+   ══════════════════════════════════════════ */
+let last = performance.now(), acc = 0;
+function loop(now){
+  requestAnimationFrame(loop);
+  const ms = now - last; last = now;
+  if(S.paused || S.blocked) return;
+  acc += ms;
+  while(acc >= TICK){ acc -= TICK; tick(TICK/1000); }
+  renderField(); renderTop(); refreshModal();
+}
+
+function tick(dt){
+  // 시간
+  S.dayT += dt;
+  if(S.dayT >= DAY_LEN){ S.dayT -= DAY_LEN; S.day++; endOfDay(); }
+
+  for(const id in S.objs){
+    const o = S.objs[id];
+    if(!visible(o)) continue;
+
+    // 자원 채집
+    if(o.type==='node'){
+      const e = eff(o);
+      if(e>0){
+        // 도구 부족 시 초과 인원 자동 해제
+        const c = crew(id);
+        while(c.length > capOf(o)){ c.pop().assigned = null; }
+        o.prog += dt * e * nodeMult(o);
+        while(o.prog >= o.iv){ o.prog -= o.iv; addItem(o.out, o.amt); }
+      } else o.prog = 0;
+    }
+
+    // 화톳불 — 굽기
+    if(o.type==='fire'){
+      const e = eff(o);
+      if(e>0 && S.items.meat_raw>0){
+        o.prog += dt * e;
+        while(o.prog >= COOK_TIME && S.items.meat_raw>0){
+          o.prog -= COOK_TIME; S.items.meat_raw--; addItem('meat_ckd',1);
+        }
+      } else o.prog = 0;
+    }
+
+    // 움막 터 — 건설 / 출생
+    if(o.type==='spot'){
+      if(o.building){
+        const e = eff(o);
+        o.work += dt*e;
+        if(o.work >= HUT_WORK){
+          o.building=false; o.built=true; o.work=0; o.prog=0;
+          for(const u of crew(id)) u.assigned=null;
+          toast('움막이 세워졌다');
+        }
+      } else if(o.built){
+        const adults = crew(id).filter(u=>u.age==='adult').length;
+        if(adults>=2 && !o.childId && foodTotal()>0){
+          o.prog += dt;
+          if(o.prog >= BIRTH_TIME){
+            o.prog = 0;
+            const c = newUnit('child');
+            o.childId = c.id;
+            toast(c.name+'(이)가 태어났다');
+          }
+        } else if(adults<2) o.prog = 0;
+      }
+    }
+  }
+
+  // 성장 / 질병
+  for(const u of S.units){
+    if(u.age==='child'){
+      u.growth += dt;
+      if(u.growth >= GROW_TIME){
+        u.age='adult'; u.growth=0;
+        for(const id in S.objs){ const o=S.objs[id]; if(o.childId===u.id) o.childId=null; }
+        toast(u.name+'(이)가 어른이 되었다');
+      }
+    }
+    if(u.sick){
+      u.sickT -= dt;
+      if(u.sickT<=0){ u.sick=false; toast(u.name+'(이)가 회복되었다'); }
+    }
+  }
+
+  // 횃불 소멸
+  if(S.items.torch>0){
+    S.torchT -= dt;
+    if(S.torchT<=0){ S.items.torch=0; S.torchT=0; toast('횃불이 꺼졌다'); dirty(); }
+  }
+
+  lightning(dt);
+}
+
+function endOfDay(){
+  let need = 0;
+  for(const u of S.units) need += (u.age==='adult' ? 2 : 1);
+  let sickRolls = 0;
+  for(const k of FOOD_ORDER){
+    while(need>0 && S.items[k]>0){
+      S.items[k]--; need -= ITEMS[k].food;
+      if(ITEMS[k].sickness && Math.random() < ITEMS[k].sickness) sickRolls++;
+    }
+  }
+  for(let i=0;i<sickRolls;i++){
+    const well = S.units.filter(u=>!u.sick);
+    if(!well.length) break;
+    const u = well[(Math.random()*well.length)|0];
+    u.sick=true; u.sickT=SICK_TIME; u.assigned=null;
+    toast(u.name+'(이)가 앓아 누웠다');
+  }
+  if(need>0) toast('식량이 모자라다');
+  dirty();
+}
+
+/* ── 7. 번개 이벤트 ─────────────────────────
+   굽기를 해금하기 전까지는 불이 주기적으로 다시 내린다.
+   (횃불을 놓치거나 태워 먹어도 진행이 막히지 않도록)
+   ────────────────────────────────────────── */
+function lightning(dt){
+  const L = S.lgt;
+  if(!S.unlocked['craft:spear']) return;
+  if(S.unlocked['building:fire']) return;      // 굽기 해금 후엔 더 이상 필요 없다
+
+  if(L.state==='burning'){
+    const t = O(L.tree);
+    t.burnT -= dt;
+    if(t.burnT<=0){
+      t.burning=false; L.state='wait'; L.t=0; L.tree=null;
+      toast('불이 사그라들었다 — 하늘은 다시 흐려진다');
+    }
+    return;
+  }
+
+  // 대기 상태: 첫 번개는 LGT_WAIT, 이후로는 LGT_COOL 주기로 계속 내린다
+  const gap = L.first ? LGT_COOL : LGT_WAIT;
+  L.t += dt;
+  if(L.t < gap) return;
+  if(S.items.torch > 0) return;                // 이미 횃불을 들고 있으면 기다린다
+
+  const trees = Object.values(S.objs).filter(o => o.tree && !o.burning);
+  if(!trees.length) return;
+  const t = trees[(Math.random()*trees.length)|0];
+  t.burning = true; t.burnT = BURN_LIFE;
+  L.state='burning'; L.tree=t.id; L.t=0; L.first=true;
+  $('#flash').classList.remove('go'); void $('#flash').offsetWidth; $('#flash').classList.add('go');
+  toast('벼락이 나무를 때렸다');
+}
+
+/* ══════════════════════════════════════════
+   모달
+   ══════════════════════════════════════════ */
+function dirty(){ S.modalSig=''; }
+function onObjClick(id){
+  const o = O(id);
+  if(o.burning){
+    o.burning=false; addItem('torch',1);
+    S.lgt.state='wait'; S.lgt.t=0; S.lgt.tree=null;
+    toast('횃불을 얻었다 — 오래 가지 않는다');
+    dirty();
+    return;
+  }
+  openModal(id);
+}
+function openModal(id){
+  S.modal = id; S.modalSig='';
+  $('#shade').classList.add('on');
+  $('#modal').classList.add('on');
+  refreshModal();
+}
+function closeModal(){
+  S.modal=null;
+  $('#shade').classList.remove('on');
+  $('#modal').classList.remove('on');
+}
+$('#shade').addEventListener('click', closeModal);
+
+function sigOf(){
+  const o = O(S.modal); if(!o) return '';
+  let s = S.modal+'|'+S.tab+'|'+crew(S.modal).map(u=>u.id+u.age).join(',')+'|'+idle().length+'|'+capOf(o);
+  s += '|'+o.built+o.building+o.childId;
+  if(o.type==='ruin' || o.type==='shop'){
+    for(const k in ITEMS) s += k+S.items[k]+';';
+    s += S.slots.join(',')+Object.keys(S.learned).join(',');
+  }
+  return s;
+}
+
+function refreshModal(){
+  if(!S.modal) return;
+  const sig = sigOf();
+  if(sig !== S.modalSig){ S.modalSig = sig; drawModal(); }
+  // 진행 바만 갱신
+  const o = O(S.modal);
+  const p = $('#modal [data-prog]');
+  if(p && o){
+    let v = 0;
+    if(o.type==='node' && o.iv) v = o.prog/o.iv;
+    else if(o.type==='fire') v = o.prog/COOK_TIME;
+    else if(o.type==='spot' && o.building) v = o.work/HUT_WORK;
+    else if(o.type==='spot' && o.built){
+      const kid = o.childId ? S.units.find(u=>u.id===o.childId) : null;
+      v = kid ? kid.growth/GROW_TIME : o.prog/BIRTH_TIME;   // 출생 후엔 성장 진행도
+    }
+    p.style.width = Math.max(0,Math.min(1,v))*100 + '%';
+  }
+}
+
+function itemLine(k,n){ return ITEMS[k].icon + ITEMS[k].name + (n>1 ? ' ×'+n : ''); }
+function recipeText(r){
+  const cnt = {};
+  for(const k of r.in) cnt[k] = (cnt[k]||0)+1;
+  return Object.keys(cnt).map(k=>itemLine(k,cnt[k])).join(' + ');
+}
+
+function drawModal(){
+  const o = O(S.modal); if(!o) return;
+  const m = $('#modal');
+  let h = '';
+
+  if(o.type==='ruin')      h = viewRuin();
+  else if(o.type==='node') h = viewNode(o);
+  else if(o.type==='fire') h = viewFire(o);
+  else if(o.type==='shop') h = viewShop();
+  else if(o.type==='spot') h = viewSpot(o);
+
+  m.innerHTML = h;
+}
+
+/* 4.1 자원 노드 모달 */
+function viewNode(o){
+  const c = crew(o.id);
+  const cap = capOf(o);
+  const pool = idle().filter(u => u.age==='adult' || allowsChild(o));
+  const adults = pool.filter(u=>u.age==='adult').length, kids = pool.length-adults;
+  const rate = o.amt/o.iv*nodeMult(o);
+  let note = '';
+  if(o.tool && !has(o.tool,1)) note = '<div class="stat" style="color:var(--warn)">'+ITEMS[o.tool].name+'이(가) 있어야 한다</div>';
+  else if(o.tool) note = '<div class="stat">'+ITEMS[o.tool].name+' '+S.items[o.tool]+'개 → 최대 '+cap+'명</div>';
+  if(o.wood && hasAxe()) note += '<div class="stat" style="color:var(--gold)">🪓 돌도끼 — 나무 산출 ×'+AXE_MULT+'</div>';
+  if(!allowsChild(o)) note += '<div class="stat">성인만 가능</div>';
+  if(isNight() && !S.cloth) note += '<div class="stat" style="color:#8fa8d8">밤 — 산출 감소</div>';
+
+  return head(o.icon+' '+o.name) +
+    '<div class="mbody">' +
+      '<div class="stat">배치 '+c.length+' / '+cap+'</div>' +
+      '<div class="stat">산출: '+ITEMS[o.out].name+' +'+o.amt+' / '+o.iv+'초 (1인 기준)</div>' +
+      '<div class="stat">현재 속도: 초당 '+(rate*eff(o)).toFixed(2)+'</div>' +
+      note +
+      assignRow(o, c, cap, pool.length) +
+      '<div class="stat" style="text-align:center">배치 가능 인원: '+pool.length+
+        ' <span class="muted">(성인 '+adults+' · 아이 '+kids+')</span></div>' +
+      '<div class="pbar"><b data-prog></b></div>' +
+    '</div>';
+}
+
+function assignRow(o, c, cap, poolN){
+  let who = '';
+  for(const u of c) who += (u.age==='adult' ? '👤' : '🧒');
+  if(!who) who = '<span class="muted" style="font-size:13px">비어 있음</span>';
+  return '<div class="assign">' +
+    '<button data-act="minus" '+(c.length? '':'disabled')+'>−</button>' +
+    '<div class="who">'+who+'</div>' +
+    '<button data-act="plus" '+((c.length<cap && poolN>0)? '':'disabled')+'>+</button>' +
+    '</div>';
+}
+
+function viewFire(o){
+  const c = crew(o.id);
+  const cap = capOf(o);
+  return head('🔥 화톳불') +
+    '<div class="mbody">' +
+      '<div class="stat">배치 '+c.length+' / '+cap+' · 성인만 가능</div>' +
+      '<div class="stat">🥩 생고기 '+S.items.meat_raw+' → 🍖 구운고기 (1개 / '+COOK_TIME+'초, 1인 기준)</div>' +
+      '<div class="stat">구운고기는 병들지 않는다</div>' +
+      assignRow(o, c, cap, idle().filter(u=>u.age==='adult').length) +
+      '<div class="pbar"><b data-prog></b></div>' +
+    '</div>';
+}
+
+function viewSpot(o){
+  if(!o.built && !o.building){
+    const ok = has('grass', HUT_COST);
+    return head('⬚ 움막 터') +
+      '<div class="mbody">' +
+        '<div class="stat">움막을 세우면 인구가 늘어난다.</div>' +
+        '<div class="stat">비용: '+itemLine('grass',HUT_COST)+' <span class="muted">(보유 '+S.items.grass+')</span></div>' +
+        '<div class="stat">건설 작업: 성인 '+HUT_WORK+'초</div>' +
+        '<div style="text-align:center;margin-top:14px">' +
+          '<button class="primary" data-act="build" '+(ok?'':'disabled')+'>건설 시작</button>' +
+        '</div>' +
+      '</div>';
+  }
+  if(o.building){
+    const c = crew(o.id);
+    return head('🏗️ 건설 중') +
+      '<div class="mbody">' +
+        '<div class="stat">성인을 배치해 움막을 세운다</div>' +
+        assignRow(o, c, 2, idle().filter(u=>u.age==='adult').length) +
+        '<div class="pbar"><b data-prog></b></div>' +
+      '</div>';
+  }
+  const c = crew(o.id);
+  const adults = c.filter(u=>u.age==='adult').length;
+  let st;
+  if(o.childId) st = '아이가 자라고 있다 — 하루가 지나면 어른이 된다';
+  else if(adults<2) st = '성인 2명을 배치하면 아이가 태어난다';
+  else if(foodTotal()<=0) st = '식량이 없다 — 출생 중단';
+  else st = '아이를 기다리고 있다';
+  return head('🛖 움막') +
+    '<div class="mbody">' +
+      '<div class="stat">배치 '+c.length+' / 2 · 성인만 가능</div>' +
+      '<div class="stat">'+st+'</div>' +
+      assignRow(o, c, 2, idle().filter(u=>u.age==='adult').length) +
+      '<div class="pbar"><b data-prog></b></div>' +
+    '</div>';
+}
+
+function viewShop(){
+  let rows = '';
+  for(const cr of CRAFTS){
+    if(!S.unlocked[cr.need]) continue;
+    const cost = Object.keys(cr.cost).map(k=>itemLine(k,cr.cost[k])).join(' + ');
+    const ok = Object.keys(cr.cost).every(k=>has(k,cr.cost[k]));
+    rows += '<div class="craft">' +
+      '<div><div class="n">'+ITEMS[cr.out].icon+' '+cr.name+' <span class="muted">보유 '+S.items[cr.out]+'</span></div>' +
+      '<div class="c">'+cost+'</div></div>' +
+      '<button data-act="craft" data-id="'+cr.id+'" '+(ok?'':'disabled')+'>제작</button></div>';
+  }
+  return head('🛠️ 작업터') +
+    '<div class="mbody">' +
+      '<div class="stat">도구가 있어야 사냥·벌목에 사람을 배치할 수 있다</div>' +
+      rows +
+    '</div>';
+}
+
+/* 4.2 유적 모달 */
+function viewRuin(){
+  const t1 = S.tab==='offer' ? 'sel' : '', t2 = S.tab==='codex' ? 'sel' : '';
+  let body;
+  if(S.tab==='offer'){
+    let slots = '';
+    for(let i=0;i<3;i++){
+      const k = S.slots[i];
+      slots += '<div class="slot '+(k?'full':'')+'" data-act="unslot" data-i="'+i+'">'+(k?ITEMS[k].icon:'')+'</div>';
+    }
+    let inv = '';
+    for(const k in ITEMS){
+      const n = S.items[k]; if(!n) continue;
+      const used = S.slots.filter(s=>s===k).length;
+      const dis = (used>=n || S.slots.every(s=>s!==null));
+      inv += '<div class="it '+(dis?'dis':'')+'" data-act="slot" data-k="'+k+'">'+
+             ITEMS[k].icon+ITEMS[k].name+' '+(n-used)+'</div>';
+    }
+    if(!inv) inv = '<div class="muted">가진 것이 없다</div>';
+    const filled = S.slots.some(s=>s!==null);
+    body = '<div class="mbody">' +
+      '<div class="muted" style="text-align:center;margin-bottom:8px">코어에 바친 것은 돌아오지 않는다</div>' +
+      '<div class="slots">'+slots+'</div>' +
+      '<div class="sep"></div>' +
+      '<div class="muted">─ 보유 아이템 ─</div>' +
+      '<div class="inv">'+inv+'</div>' +
+      '<div class="hint">"'+hintText()+'"</div>' +
+      '<div style="text-align:center;margin-top:6px">' +
+        '<button class="primary" data-act="offer" '+(filled?'':'disabled')+'>바 치 기</button></div>' +
+      '</div>';
+  } else {
+    let h = '<div class="mbody">';
+    for(const c of CATS){
+      const list = RECIPES.filter(r=>r.cat===c);
+      const lock = list.filter(r=>!S.learned[r.id]).length;
+      h += '<div class="cat">▸ '+c+'</div>';
+      for(const r of list){
+        if(S.learned[r.id])
+          h += '<div class="entry">✅ '+r.icon+' '+r.name+'<span class="f">'+recipeText(r)+'</span></div>';
+      }
+      if(lock) h += '<div class="entry lock">🔒 ??? ('+lock+')</div>';
+    }
+    h += '</div>';
+    body = h;
+  }
+  return '<div class="mhead"><h2>🗿 유적</h2><div class="x" data-act="close">✕</div></div>' +
+    '<div class="tabs">' +
+      '<button class="'+t1+'" data-act="tab" data-t="offer">봉헌</button>' +
+      '<button class="'+t2+'" data-act="tab" data-t="codex">도감</button>' +
+    '</div>' + body;
+}
+
+function head(title){
+  return '<div class="mhead"><h2>'+title+'</h2><div class="x" data-act="close">✕</div></div>';
+}
+
+/* 4.3 힌트 */
+function hintText(){
+  const locked = RECIPES.filter(r=>!S.learned[r.id]);
+  if(!locked.length) return '코어가 조용하다';
+  const ready = locked.find(r=>{
+    const cnt={}; for(const k of r.in) cnt[k]=(cnt[k]||0)+1;
+    return Object.keys(cnt).every(k=>has(k,cnt[k]));
+  });
+  return (ready || locked[0]).hint;
+}
+
+/* 모달 입력 */
+$('#modal').addEventListener('click', ev => {
+  const t = ev.target.closest('[data-act]'); if(!t) return;
+  const a = t.dataset.act, o = O(S.modal);
+  if(a==='close') return closeModal();
+  if(a==='tab'){ S.tab = t.dataset.t; dirty(); return refreshModal(); }
+  if(a==='plus'){ assign(o); return refreshModal(); }
+  if(a==='minus'){ unassign(o); return refreshModal(); }
+  if(a==='build'){
+    if(!has('grass',HUT_COST)) return;
+    S.items.grass -= HUT_COST; o.building = true; o.work = 0;
+    dirty(); return refreshModal();
+  }
+  if(a==='craft'){
+    const cr = CRAFTS.find(c=>c.id===t.dataset.id);
+    if(!cr || !Object.keys(cr.cost).every(k=>has(k,cr.cost[k]))) return;
+    for(const k in cr.cost) S.items[k] -= cr.cost[k];
+    addItem(cr.out,1);
+    toast(cr.name+'을(를) 만들었다');
+    dirty(); return refreshModal();
+  }
+  if(a==='slot'){
+    const k = t.dataset.k;
+    const used = S.slots.filter(s=>s===k).length;
+    if(used >= S.items[k]) return;
+    const i = S.slots.indexOf(null); if(i<0) return;
+    S.slots[i] = k; dirty(); return refreshModal();
+  }
+  if(a==='unslot'){ S.slots[+t.dataset.i] = null; dirty(); return refreshModal(); }
+  if(a==='offer') return offer();
+});
+
+/* ══════════════════════════════════════════
+   3. 봉헌 판정 & 해금 연출
+   ══════════════════════════════════════════ */
+function offer(){
+  const put = S.slots.filter(Boolean);
+  if(!put.length) return;
+  for(const k of put) S.items[k] = Math.max(0, S.items[k]-1);   // 실패해도 소모
+  if(put.includes('torch')){ S.items.torch=0; S.torchT=0; }
+  S.slots = [null,null,null];
+
+  const sorted = put.slice().sort().join(',');
+  const r = RECIPES.find(x => x.in.slice().sort().join(',')===sorted && !S.learned[x.id]);
+  dirty();
+
+  if(!r){
+    const m = $('#modal'), sm = $('#smoke');
+    m.classList.remove('shake'); void m.offsetWidth; m.classList.add('shake');
+    sm.classList.remove('go');  void sm.offsetWidth; sm.classList.add('go');
+    toast('코어가 반응하지 않는다');
+    refreshModal();
+    return;
+  }
+  ceremony(r);
+}
+
+let audioCtx = null;
+function tone(){
+  try{
+    audioCtx = audioCtx || new (window.AudioContext||window.webkitAudioContext)();
+    if(audioCtx.state==='suspended') audioCtx.resume();
+    const t = audioCtx.currentTime;
+    const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+    o.type='sine'; o.frequency.setValueAtTime(1180,t);
+    g.gain.setValueAtTime(0,t);
+    g.gain.linearRampToValueAtTime(0.05,t+0.7);
+    g.gain.linearRampToValueAtTime(0.035,t+2.2);
+    g.gain.linearRampToValueAtTime(0,t+3);
+    o.connect(g); g.connect(audioCtx.destination);
+    o.start(t); o.stop(t+3.05);
+  }catch(e){}
+}
+
+function ceremony(r){
+  S.blocked = true;
+  closeModal();
+  const c = $('#cere');
+  c.querySelector('.ic').textContent = r.icon;
+  c.querySelector('.nm').textContent = r.name;
+  c.className = 'on';
+  tone();
+  setTimeout(()=>{ c.className = 'on p2'; }, 300);            // 잉크처럼 번짐 0.8s
+  setTimeout(()=>{ c.className = 'on p2 p3'; }, 1100);        // 이름 페이드인 0.6s
+  setTimeout(()=>{
+    applyUnlock(r);
+    c.className = '';
+    S.blocked = false;
+    last = performance.now(); acc = 0;
+  }, 3000);
+}
+
+function applyUnlock(r){
+  S.learned[r.id] = true;
+  S.unlocked[r.unlock] = true;
+  if(r.unlock==='passive:cloth') S.cloth = true;
+  if(r.unlock==='craft:spear') S.lgt = { state:'wait', t:0, tree:null, first:false };
+  dirty();
+  const msg = {
+    'building:hut' :'움막 터가 열렸다',
+    'passive:cloth':'풀옷 — 밤에도 일할 수 있다',
+    'craft:spear'  :'작업터와 사냥터가 열렸다',
+    'craft:axe'    :'돌도끼 — 나무를 더 많이 벨 수 있다',
+    'building:fire':'화톳불이 세워졌다',
+  }[r.unlock];
+  if(msg) toast(msg);
+}
+
+/* ══════════════════════════════════════════
+   입력 · 시작
+   ══════════════════════════════════════════ */
+function setPause(v){
+  S.paused = v;
+  $('#paused').classList.toggle('on', v);
+  $('#btnPause').textContent = v ? '▶ 계속' : '⏸ 일시정지';
+  last = performance.now(); acc = 0;
+}
+$('#btnPause').addEventListener('click', ()=> setPause(!S.paused));
+window.addEventListener('keydown', e => {
+  if(e.code==='Space'){ e.preventDefault(); if(!S.blocked) setPause(!S.paused); }
+  if(e.code==='Escape') closeModal();
+});
+
+init();
+fitWorld();
+renderField(); renderTop();
+requestAnimationFrame(loop);
+toast('유적을 클릭해 무언가를 바쳐 보라');
+</script>
+</body>
+</html>
